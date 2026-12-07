@@ -9,7 +9,7 @@ Run it from a clean checkout of the commit you intend to tag. Do not start befor
 - [ ] README "Status: read this first" rewritten for 1.0.0: replace the dated 0.x run reports with what was run on the release commit, and move "Not yet run" / "Unverified" items to a "Known limits" list or remove them once tested.
 - [ ] CHANGELOG: rename "Unreleased" to "1.0.0 (YYYY-MM-DD)", check that every entry under it really is new since 0.9.0, and check the 0.9.0 date.
 - [ ] `scripts/release-check.sh` passes (jar, sources and Javadoc for `mcp-jakarta`, `mcp-jakarta-tasks-jdbc`, `mcp-jakarta-bridge-jms`).
-- [ ] `scripts/it.sh --servers payara,wildfly,liberty` passes on this commit. Keep the summary and logs.
+- [ ] `scripts/it.sh --servers payara,wildfly,liberty` passes on this commit. Keep the summary and logs. Run `--servers tomee` as well and record the result; while TomEE 11 is a milestone a failure there does not block the release.
 - [ ] The MCP conformance run passes (CI job "MCP conformance suite"; the tool is still `@alpha`, the `tasks-status-notifications` scenario is skipped).
 - [ ] CI is green on the commit (unit tests on all JDKs, release build, integration tests, conformance).
 - [ ] An outsider has followed only the README to a running tool.

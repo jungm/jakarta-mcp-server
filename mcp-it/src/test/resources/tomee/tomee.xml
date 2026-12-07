@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Replaces conf/tomee.xml for TasksJndiIT: the data source jdbc/mcp on PostgreSQL (the driver jar goes to the server's lib directory).
+     The application finds it as java:openejb/Resource/jdbc/mcp. -->
+<tomee>
+    <Resource id="jdbc/mcp" type="DataSource">
+        JdbcDriver org.postgresql.Driver
+        JdbcUrl jdbc:postgresql://postgres:5432/mcp
+        UserName mcp
+        Password mcp
+    </Resource>
+</tomee>

@@ -33,6 +33,7 @@ The only dependency is the Jakarta EE 11 Web Profile API (CDI, JAX-RS, JSON-P). 
 - **2026-07-28 clients only.** Clients that still require the `initialize` handshake (2025-11-25 and earlier) get HTTP 400 naming the supported version.
 - **Authentication is off by default** (see below). With it off, anyone who can reach the endpoint can call every tool, and the server logs a warning at startup.
 - **Open Liberty:** the tickets example does not start there without a data source: Liberty creates a container-managed `EntityManagerFactory` for `@PersistenceUnit` and looks for `java:comp/DefaultDataSource` instead of using the `jakarta.persistence.jdbc.*` properties of the example's resource-local unit. The tickets integration test is therefore skipped on Liberty. A `<dataSource id="DefaultDataSource">` in `server.xml` with the H2 jar on the server should fix it (untested). The library itself runs on Liberty.
+- **TomEE:** the tickets example does not start either. TomEE gives a persistence unit without `jta-data-source` / `non-jta-data-source` its default data source and turns it into a JTA unit, although the unit says `RESOURCE_LOCAL` (setting `openejb.force-unit-type`, default `true`), so the example's `EntityTransaction` calls fail. The tickets integration test is skipped on TomEE. Streaming and the protected resource metadata document need the CXF fixes listed under "Supported servers".
 - **Conformance:** the suite is `@alpha`; the Tasks status notifications are not scored by it.
 - **`latest` image tags are moving:** pin the image with `-Dmcp.image=payara/micro:<tag>` once you have checked the tag name on Docker Hub.
 - After renaming packages or moving files, always build with `mvn clean verify`: stale classes in `target/` end up in the WAR and the deployment fails with a `ClassNotFoundException`.
@@ -69,7 +70,7 @@ The only dependency is the Jakarta EE 11 Web Profile API (CDI, JAX-RS, JSON-P). 
 | `mcp-example-apps` | The MCP Apps example: `show_clock` returns text and structured time and names a `ui://` page that supporting clients display (see [MCP Apps](#mcp-apps)) |
 | `mcp-example-tasks` | The Tasks example: `build_report` runs as a task with status messages, a question to the client and cancellation; includes `demo.sh` (see [Tasks](#tasks-experimental)) |
 | `mcp-it-fixture` | A test-only WAR: an **unauthenticated** admin endpoint (add and remove tools, announce changes, receive a change), a bridge that POSTs changes to peer instances, and a tool with a nested `oneOf` schema. Used by the integration tests; never deploy it |
-| `mcp-it` | Integration tests: starts the example WAR in a Payara Micro, WildFly or Open Liberty container with Testcontainers |
+| `mcp-it` | Integration tests: starts the example WAR in a Payara Micro, WildFly, Open Liberty or TomEE container with Testcontainers |
 
 ## Supported servers
 
@@ -78,8 +79,9 @@ The only dependency is the Jakarta EE 11 Web Profile API (CDI, JAX-RS, JSON-P). 
 | Payara 7 (Micro) | **Verified** by the author (7.2026.10 Build 18) | `-Dmcp.server=payara` (default), image `payara/micro:latest` |
 | WildFly | **Verified** on `quay.io/wildfly/wildfly:latest-jdk21` (WildFly 42.0.0.Final, RESTEasy 7.0.5). The first attempt failed with `UnsupportedClassVersionError` because the WAR was compiled for Java 25; the default is now Java 21 bytecode and the suite passes | `-Dmcp.server=wildfly`, image `quay.io/wildfly/wildfly:latest-jdk21` |
 | Open Liberty | **Verified** (run of 2026-11-09, logs seen by the author). The first attempt failed only because the image tag I had guessed did not exist. `mcp-it/src/test/resources/liberty/server.xml` enables `jakartaee-11.0` | `-Dmcp.server=liberty`, image `icr.io/appcafe/open-liberty:full-java21-openj9-ubi-minimal` |
+| TomEE 11 (milestone) | **Experimental.** Run of 2026-12-07 on 11.0.0-M2 (CXF 4.2.4): of 188 integration tests, 156 pass, 10 are skipped (the tickets test) and 22 fail. The failures have two causes in CXF, both filed with a fix proposed: streamed responses (progress, keep-alive, `subscriptions/listen`, the notification bridges) arrive only when the response ends, because CXF's servlet output stream ignores `flush()` ([CXF-9291](https://issues.apache.org/jira/browse/CXF-9291)); and `/.well-known/oauth-protected-resource/mcp` answers 404, because CXF drops the leading `/` of the regex path parameter ([CXF-9292](https://issues.apache.org/jira/browse/CXF-9292)). The tickets test is skipped by design (see "Known limits"). The test fixture removes the image's default `webapps/ROOT`, which Tomcat would otherwise serve instead of `ROOT.war` | `-Dmcp.server=tomee`, image `tomee:11.0.0-M2-jre21-plus` |
 
-The code uses only Jakarta EE 11 Web Profile APIs and has now run on three servers (Payara, WildFly, Open Liberty). Open Liberty also ships its own MCP support (`mcp-1.0`); use this library when you need portability across servers or the 2026-07-28 stateless protocol. The image tags above are defaults chosen from the vendors' naming schemes; if one does not exist, override it with `-Dmcp.image=...`. If you run these and something breaks, the failing assertion plus the container log (printed on startup failure) is the useful bug report. CI (`.github/workflows/ci.yml`) runs all three; All three are required to pass.
+The code uses only Jakarta EE 11 Web Profile APIs and has now run on three servers (Payara, WildFly, Open Liberty), and on TomEE 11 with the gaps listed in the table. Open Liberty also ships its own MCP support (`mcp-1.0`); use this library when you need portability across servers or the 2026-07-28 stateless protocol. The image tags above are defaults chosen from the vendors' naming schemes; if one does not exist, override it with `-Dmcp.image=...`. If you run these and something breaks, the failing assertion plus the container log (printed on startup failure) is the useful bug report. CI (`.github/workflows/ci.yml`) runs all four; Payara, WildFly and Open Liberty are required to pass, TomEE is marked experimental (`continue-on-error`) until a TomEE release ships the CXF fixes.
 
 ## Adding the library to your own application
 
@@ -104,7 +106,7 @@ The code uses only Jakarta EE 11 Web Profile APIs and has now run on three serve
 mvn verify                                  # Maven 3.9.0+ and JDK 21 or newer (checked at build start); unit tests, and integration tests if Docker is available
 mvn verify -Dmaven.compiler.release=25      # only if every server you deploy to runs JDK 25
 mvn verify -Dmcp.image=payara/micro:<tag>   # pin the image (-Dpayara.image still works for Payara)
-mvn verify -Dmcp.server=wildfly             # or liberty; see "Supported servers"
+mvn verify -Dmcp.server=wildfly             # or liberty, or tomee (experimental); see "Supported servers"
 
 java -jar payara-micro-7.x.jar --deploy mcp-example/target/mcp-example.war
 ```

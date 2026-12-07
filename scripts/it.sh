@@ -8,7 +8,7 @@
 #
 # Usage:
 #   scripts/it.sh                                 all three servers: payara, wildfly, liberty
-#   scripts/it.sh --servers payara                one server (or a comma separated list)
+#   scripts/it.sh --servers payara                one server (or a comma separated list); tomee is experimental and only runs when named
 #   scripts/it.sh --no-pull                       do not pull the container images first
 #   scripts/it.sh --conformance                   after the integration tests, run the MCP conformance suite against each server
 #   scripts/it.sh --only-conformance              the conformance suite only (no integration tests)
@@ -46,7 +46,7 @@ usage() {
     cat <<'EOF'
 Usage:
   scripts/it.sh                                 all three servers: payara, wildfly, liberty
-  scripts/it.sh --servers payara                one server (or a comma separated list)
+  scripts/it.sh --servers payara                one server (or a comma separated list); tomee is experimental and only runs when named
   scripts/it.sh --no-pull                       do not pull the container images first
   scripts/it.sh --conformance                   after the integration tests, run the MCP conformance suite against each server
   scripts/it.sh --only-conformance              the conformance suite only (no integration tests)
@@ -72,6 +72,7 @@ image_for() {
         payara)  echo "payara/micro:latest" ;;
         wildfly) echo "quay.io/wildfly/wildfly:latest-jdk21" ;;
         liberty) echo "icr.io/appcafe/open-liberty:full-java21-openj9-ubi-minimal" ;;
+        tomee)   echo "tomee:11.0.0-M2-jre21-plus" ;;
     esac
 }
 
@@ -112,8 +113,8 @@ SERVER_LIST=$(echo "$SERVERS" | tr ',' ' ')
 [ -n "$(echo "$SERVER_LIST" | tr -d ' ')" ] || die "no server given"
 for server in $SERVER_LIST; do
     case "$server" in
-        payara|wildfly|liberty) ;;
-        *) die "unknown server '$server': use payara, wildfly or liberty" ;;
+        payara|wildfly|liberty|tomee) ;;
+        *) die "unknown server '$server': use payara, wildfly, liberty or tomee" ;;
     esac
 done
 
@@ -244,6 +245,8 @@ evaluate() {
         elif [ "$run" -eq 0 ] || [ "$skipped" -ge "$run" ]; then
             if [ "$server" = "liberty" ] && [ "$name" = "McpTicketsKeycloakIT" ]; then
                 verdict="skipped by design (needs a data source on Open Liberty, see README)"
+            elif [ "$server" = "tomee" ] && [ "$name" = "McpTicketsKeycloakIT" ]; then
+                verdict="skipped by design (TomEE makes the resource-local unit JTA, see README)"
             else
                 verdict="SKIPPED: the tests did not run (Docker not usable for Testcontainers?)"
                 problem=1
@@ -276,6 +279,7 @@ war_path_for() {
         payara)  echo "/opt/payara/deployments/ROOT.war" ;;
         wildfly) echo "/opt/jboss/wildfly/standalone/deployments/ROOT.war" ;;
         liberty) echo "/opt/ol/wlp/usr/servers/defaultServer/apps/ROOT.war" ;;
+        tomee)   echo "/usr/local/tomee/webapps/ROOT.war" ;;
     esac
 }
 
@@ -307,7 +311,10 @@ conformance() {
 
     TASKS_ENV=()
     TASKS_ENV=(-e MCP_TASKS_ENABLED=true)
-    container=$(docker create -p "127.0.0.1::$port" ${TASKS_ENV[@]+"${TASKS_ENV[@]}"} "$image" 2>/dev/null) || {
+    COMMAND=()
+    # the TomEE image ships Tomcat's welcome page as webapps/ROOT, which Tomcat serves instead of unpacking ROOT.war (mirrors ServerFixture.java)
+    [ "$server" = "tomee" ] && COMMAND=(/bin/sh -c 'rm -rf /usr/local/tomee/webapps/ROOT && exec catalina.sh run')
+    container=$(docker create -p "127.0.0.1::$port" ${TASKS_ENV[@]+"${TASKS_ENV[@]}"} "$image" ${COMMAND[@]+"${COMMAND[@]}"} 2>/dev/null) || {
         printf '  %-8s %-24s %s\n' "$server" "conformance" "FAILED: could not create a container from $image"
         OVERALL=1
         return
